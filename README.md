@@ -7,7 +7,7 @@ This is the perfect toolkit to improve your slack emoji game.
 ## Repository
 
 Check out the [repository](./repository/) for some pre-baked yelling!
-There are over 500 yellings to choose from!
+There are over 800 yellings to choose from!
 
 ## Browser Version
 

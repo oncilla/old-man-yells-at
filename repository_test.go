@@ -38,7 +38,7 @@ func TestCreateRepository(t *testing.T) {
 	}
 
 	// Clone the emojis repository
-	cmd := exec.Command("git", "clone", "git@github.com:buildkite/emojis")
+	cmd := exec.Command("git", "clone", "--depth=1", "https://github.com/buildkite/emojis")
 	cmd.Dir = t.TempDir()
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
@@ -60,6 +60,9 @@ func TestCreateRepository(t *testing.T) {
 
 			raw, err := os.ReadFile(filepath.Join(cmd.Dir, "emojis", emoji.Image))
 			require.NoError(t, err)
+			if !bytes.HasPrefix(raw, []byte("\x89PNG")) {
+				t.Skip("not a PNG (likely an animated GIF)")
+			}
 			target, err := png.Decode(bytes.NewReader(raw))
 			require.NoError(t, err)
 			yelledAt := yeller.YellAt(target)
