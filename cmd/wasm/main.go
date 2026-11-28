@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall/js"
 
+	_ "golang.org/x/image/webp"
+
 	yeller "github.com/oncilla/old-man-yells-at"
 )
 
@@ -59,5 +61,5 @@ func yellerWrapper() js.Func {
 
 func main() {
 	js.Global().Set("yellAt", yellerWrapper())
-	<-make(chan bool)
+	select {}
 }

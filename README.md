@@ -48,11 +48,13 @@ Usage:
 Available Commands:
   completion  Generates shell completion scripts
   help        Help about any command
+  serve       Start an http server that makes Abe yell at stuff
   version     Show the version information
 
 Flags:
   -h, --help            help for old-man-yells-at
   -o, --output string   [png, b64, hex, <filename>.png] (default "png")
+  -s, --size uint       Resize image to size x size
 
 Use "old-man-yells-at [command] --help" for more information about a command.
 ```
@@ -72,5 +74,10 @@ Use "old-man-yells-at [command] --help" for more information about a command.
 To regenerate the webassembly bundle, run the following:
 
 ```txt
-GOOS=js GOARCH=wasm go build -o ./docs/yell-at.wasm ./cmd/wasm/
+cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" ./docs/
+GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o ./docs/yell-at.wasm ./cmd/wasm/
 ```
+
+The `wasm_exec.js` glue must match the Go version used to build the bundle.
+
+To regenerate the golden test files, run `go test -update .`.

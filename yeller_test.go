@@ -16,11 +16,11 @@ package yeller_test
 
 import (
 	"bytes"
-	"encoding/base64"
 	"flag"
-	"fmt"
+	"image"
+	"image/draw"
 	"image/png"
-	"io/ioutil"
+	"os"
 	"testing"
 
 	yeller "github.com/oncilla/old-man-yells-at"
@@ -56,7 +56,7 @@ func TestYellAt(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			raw, err := ioutil.ReadFile(tc.Input)
+			raw, err := os.ReadFile(tc.Input)
 			require.NoError(t, err)
 			target, err := png.Decode(bytes.NewReader(raw))
 			require.NoError(t, err)
@@ -67,41 +67,25 @@ func TestYellAt(t *testing.T) {
 			require.NoError(t, err)
 
 			if *update {
-				err := ioutil.WriteFile(tc.Output, buf.Bytes(), 0666)
+				err := os.WriteFile(tc.Output, buf.Bytes(), 0o666)
 				require.NoError(t, err)
 			}
 
-			expected, err := ioutil.ReadFile(tc.Output)
+			// Compare decoded pixels rather than encoded bytes; the PNG
+			// encoder output is not stable across Go releases.
+			rawExpected, err := os.ReadFile(tc.Output)
 			require.NoError(t, err)
-			assert.Equal(t, expected, buf.Bytes())
+			expected, err := png.Decode(bytes.NewReader(rawExpected))
+			require.NoError(t, err)
+			actual, err := png.Decode(bytes.NewReader(buf.Bytes()))
+			require.NoError(t, err)
+			assert.Equal(t, toRGBA(expected), toRGBA(actual))
 		})
 	}
 }
 
-// Hack to do embedding, should be replaced!
-func TestAbeBase64(t *testing.T) {
-	if !*update {
-		return
-	}
-	raw, err := ioutil.ReadFile("fig/old_man_yells_at.png")
-	require.NoError(t, err)
-	ioutil.WriteFile("packed.go", []byte(fmt.Sprintf(
-		`// Copyright 2021 oncilla
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//     http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
-package yeller
-
-var rawOldMan = []byte(%q)
-`, base64.StdEncoding.EncodeToString(raw))), 0666)
+func toRGBA(m image.Image) *image.RGBA {
+	out := image.NewRGBA(m.Bounds())
+	draw.Draw(out, out.Bounds(), m, m.Bounds().Min, draw.Src)
+	return out
 }

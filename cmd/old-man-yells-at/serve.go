@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/oncilla/boa/pkg/boa/flag"
 	"github.com/spf13/cobra"
@@ -46,32 +47,31 @@ func newServe(pather CommandPather) *cobra.Command {
 
 			store, err := memory.NewStore()
 			if err != nil {
-				return fmt.Errorf("opening store: %v", err)
+				return fmt.Errorf("opening store: %w", err)
 			}
 
 			s := &server.Server{
 				Store: store,
 			}
 
-			mux := http.NewServeMux()
-			mux.Handle("/", http.RedirectHandler("upload", http.StatusMovedPermanently))
-			mux.HandleFunc("/upload", s.Upload)
-			mux.HandleFunc("/image/", s.Image)
-
 			if port := os.Getenv("PORT"); flags.addr.Port == 0 && port != "" {
 				p, err := strconv.Atoi(port)
 				if err != nil {
-					return fmt.Errorf("parsing $PORT: %v", err)
+					return fmt.Errorf("parsing $PORT: %w", err)
 				}
 				flags.addr.Port = p
 			}
 
 			l, err := net.Listen("tcp", flags.addr.String())
 			if err != nil {
-				return fmt.Errorf("listening: %v", err)
+				return fmt.Errorf("listening: %w", err)
 			}
 			fmt.Println("Listening on", l.Addr().String())
-			return http.Serve(l, mux)
+			srv := &http.Server{
+				Handler:           s.Handler(),
+				ReadHeaderTimeout: 10 * time.Second,
+			}
+			return srv.Serve(l)
 		},
 	}
 
