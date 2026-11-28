@@ -16,108 +16,116 @@ package server
 
 import (
 	"bytes"
-	"crypto/md5"
+	_ "embed"
 	"fmt"
 	"html/template"
 	"image"
 	"image/png"
-	"io"
+	"log/slog"
 	"net/http"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
+
 	yeller "github.com/oncilla/old-man-yells-at"
-	"go.uber.org/zap"
 )
+
+//go:embed upload.gtpl
+var uploadPage []byte
+
+var resultTemplate = template.Must(template.New("result").Parse(`<html>
+<head></head>
+<body>
+<img src="image/{{.UUID}}/old-man-yells-at-{{.Name}}.png">
+</body>
+</html>
+`))
 
 // Server implements the HTTP server.
 type Server struct {
 	Store  Store
-	Logger zap.Logger
+	Logger *slog.Logger
 }
 
+// Handler returns an http.Handler that serves all routes of the server.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("GET /{$}", http.RedirectHandler("/upload", http.StatusMovedPermanently))
+	mux.HandleFunc("GET /upload", s.UploadForm)
+	mux.HandleFunc("POST /upload", s.Upload)
+	mux.HandleFunc("GET /image/{uuid}/{name}", s.Image)
+	return mux
+}
+
+func (s *Server) logger() *slog.Logger {
+	if s.Logger != nil {
+		return s.Logger
+	}
+	return slog.Default()
+}
+
+// UploadForm serves the upload form.
+func (s *Server) UploadForm(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(uploadPage)
+}
+
+// Upload handles an uploaded image and makes Abe yell at it.
 func (s *Server) Upload(w http.ResponseWriter, r *http.Request) {
-	switch {
-	case r.Method == "GET":
-		crutime := time.Now().Unix()
-		h := md5.New()
-		io.WriteString(h, strconv.FormatInt(crutime, 10))
-		token := fmt.Sprintf("%x", h.Sum(nil))
+	log := s.logger()
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	file, handler, err := r.FormFile("uploadfile")
+	if err != nil {
+		http.Error(w, "missing upload file", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
 
-		t, _ := template.ParseFiles("server/upload.gtpl")
-		t.Execute(w, token)
-	case r.Method == "POST":
-		r.ParseMultipartForm(32 << 20)
-		file, handler, err := r.FormFile("uploadfile")
-		if err != nil {
-			fmt.Println(err)
-			return
-		}
-		defer file.Close()
+	mm, _, err := image.Decode(file)
+	if err != nil {
+		http.Error(w, "unsupported image", http.StatusBadRequest)
+		return
+	}
 
-		mm, _, err := image.Decode(file)
-		if err != nil {
-			fmt.Println(err)
-			return
-		}
+	var b bytes.Buffer
+	if err := png.Encode(&b, yeller.YellAt(mm)); err != nil {
+		log.Error("Encoding image", "err", err)
+		http.Error(w, "encoding image", http.StatusInternalServerError)
+		return
+	}
 
-		var b bytes.Buffer
-		if err := png.Encode(&b, yeller.YellAt(mm)); err != nil {
-			fmt.Println(err)
-			return
-		}
+	m := Image{
+		Name: strings.TrimSuffix(handler.Filename, filepath.Ext(handler.Filename)),
+		Raw:  b.Bytes(),
+		UUID: uuid.New(),
+	}
+	if err := s.Store.Add(r.Context(), m); err != nil {
+		log.Error("Storing image", "err", err)
+		http.Error(w, "storing image", http.StatusInternalServerError)
+		return
+	}
+	log.Info("Image stored", "uuid", m.UUID, "name", m.Name)
 
-		m := Image{
-			Name: handler.Filename[:len(handler.Filename)-len(filepath.Ext(handler.Filename))],
-			Raw:  b.Bytes(),
-			UUID: uuid.New(),
-		}
-		fmt.Println(m.UUID.String())
-
-		if err := s.Store.Add(r.Context(), m); err != nil {
-			fmt.Println(err)
-			return
-		}
-
-		// TODO(): horrible
-		w.Write([]byte(
-			fmt.Sprintf(`
-			<html>
-			<head>
-			</head>
-			<body>
-			<img src="image/%s/old-man-yells-at-%s.png">
-			</body>
-			</html>
-			`, m.UUID, m.Name),
-		))
-	default:
-		http.Error(w, "method not supported", http.StatusMethodNotAllowed)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := resultTemplate.Execute(w, m); err != nil {
+		log.Error("Rendering result", "err", err)
 	}
 }
 
+// Image serves a previously yelled-at image.
 func (s *Server) Image(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "GET" {
-		http.Error(w, "method not supported", http.StatusMethodNotAllowed)
-		return
-	}
-	list := strings.Split(r.URL.Path, "/")
-	if len(list) == 0 {
-		http.Error(w, "UUID not provided", http.StatusBadRequest)
-		return
-	}
-	// TODO(): Horrible
-	id, err := uuid.Parse(list[len(list)-2])
+	id, err := uuid.Parse(r.PathValue("uuid"))
 	if err != nil {
 		http.Error(w, "UUID malformed", http.StatusBadRequest)
 		return
 	}
 	m, err := s.Store.Get(r.Context(), id)
 	if err != nil {
-		http.Error(w, "UUID not found", http.StatusNotFound)
+		http.Error(w, fmt.Sprintf("UUID not found: %s", id), http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")

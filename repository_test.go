@@ -52,10 +52,9 @@ func TestCreateRepository(t *testing.T) {
 	require.NoError(t, err)
 
 	var emojis []Description
-	json.Unmarshal(raw, &emojis)
+	require.NoError(t, json.Unmarshal(raw, &emojis))
 
 	for _, emoji := range emojis {
-		emoji := emoji
 		t.Run(emoji.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -69,7 +68,7 @@ func TestCreateRepository(t *testing.T) {
 			require.NoError(t, png.Encode(&buf, yelledAt))
 
 			out := filepath.Join("repository", "old-man-yells-at-"+emoji.Name+".png")
-			require.NoError(t, os.WriteFile(out, buf.Bytes(), 0666))
+			require.NoError(t, os.WriteFile(out, buf.Bytes(), 0o666))
 		})
 	}
 }

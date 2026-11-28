@@ -16,17 +16,32 @@ package main
 
 import (
 	"fmt"
+	"runtime/debug"
 
 	"github.com/spf13/cobra"
 )
 
+// version is set at build time via -ldflags "-X main.version=...". If unset,
+// the module version from the build info is used.
+var version = ""
+
+func currentVersion() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
+	}
+	return "(devel)"
+}
+
 func newVersion(pather CommandPather) *cobra.Command {
-	var cmd = &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "version",
 		Short:   "Show the version information",
 		Example: fmt.Sprintf("  %[1]s version", pather.CommandPath()),
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Println("v0.1.0")
+			fmt.Println(currentVersion())
 		},
 	}
 	return cmd

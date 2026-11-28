@@ -18,18 +18,18 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/dgraph-io/ristretto"
+	"github.com/dgraph-io/ristretto/v2"
 	"github.com/google/uuid"
 	"github.com/oncilla/old-man-yells-at/server"
 )
 
-// Store is a sqlite backed implementation of the store interface.
+// Store is an in-memory implementation of the store interface.
 type Store struct {
-	cache *ristretto.Cache
+	cache *ristretto.Cache[[]byte, server.Image]
 }
 
 func NewStore() (*Store, error) {
-	cache, err := ristretto.NewCache(&ristretto.Config{
+	cache, err := ristretto.NewCache(&ristretto.Config[[]byte, server.Image]{
 		NumCounters: 1e7,
 		MaxCost:     1 << 28,
 		BufferItems: 64,
@@ -38,13 +38,14 @@ func NewStore() (*Store, error) {
 		return nil, err
 	}
 	return &Store{cache: cache}, nil
-
 }
 
 func (s *Store) Add(ctx context.Context, m server.Image) error {
 	if !s.cache.Set(m.UUID[:], m, int64(len(m.Name)+len(m.Raw)+len(m.UUID)+50)) {
 		return fmt.Errorf("image not added to the cache: %s", m.UUID)
 	}
+	// Make the image immediately visible to subsequent reads.
+	s.cache.Wait()
 	return nil
 }
 
@@ -53,13 +54,13 @@ func (s *Store) Get(ctx context.Context, id uuid.UUID) (server.Image, error) {
 	if !ok {
 		return server.Image{}, fmt.Errorf("image not found: %s", id)
 	}
-	return mm.(server.Image), nil
+	return mm, nil
 }
 
 func (s *Store) Search(ctx context.Context, name string) ([]server.Image, error) {
 	return nil, fmt.Errorf("not implemented")
 }
 
-func (b *Store) List(ctx context.Context, pageSize, pageNumber int) ([]server.Image, error) {
+func (s *Store) List(ctx context.Context, pageSize, pageNumber int) ([]server.Image, error) {
 	return nil, fmt.Errorf("not implemented")
 }

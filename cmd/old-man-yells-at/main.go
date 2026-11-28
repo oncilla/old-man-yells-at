@@ -103,7 +103,7 @@ func yell(filename, output string, size uint) error {
 		name = "old-man-yells-at-" + name + ".png"
 
 		if err := writeImageFile(m, name); err != nil {
-			return fmt.Errorf("writing image: %v", err)
+			return fmt.Errorf("writing image: %w", err)
 		}
 		return nil
 	case output == "b64":
@@ -114,7 +114,7 @@ func yell(filename, output string, size uint) error {
 		return png.Encode(enc, m)
 	case filepath.Ext(output) == ".png":
 		if err := writeImageFile(m, output); err != nil {
-			return fmt.Errorf("writing image: %v", err)
+			return fmt.Errorf("writing image: %w", err)
 		}
 		return nil
 	default:
@@ -125,28 +125,30 @@ func yell(filename, output string, size uint) error {
 func loadImage(filename string) (image.Image, error) {
 	reader, err := os.Open(filename)
 	if err != nil {
-		return nil, fmt.Errorf("reading input file: %v", err)
+		return nil, fmt.Errorf("reading input file: %w", err)
 	}
 	defer reader.Close()
 
 	m, _, err := image.Decode(reader)
 	if err != nil {
-		return nil, fmt.Errorf("decoding input image: %v", err)
+		return nil, fmt.Errorf("decoding input image: %w", err)
 	}
 	return m, err
 }
 
 func writeImageFile(m image.Image, filename string) error {
-	if err := os.MkdirAll(filepath.Dir(filename), 0644); err != nil {
+	if err := os.MkdirAll(filepath.Dir(filename), 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0666)
+	f, err := os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-
 	if err := png.Encode(f, m); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
 		return err
 	}
 	fmt.Printf("Abe is yelling: %s\n", filename)

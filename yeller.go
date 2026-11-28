@@ -16,7 +16,7 @@ package yeller
 
 import (
 	"bytes"
-	"encoding/base64"
+	_ "embed"
 	"image"
 	"image/draw"
 	"image/png"
@@ -24,9 +24,11 @@ import (
 	"github.com/nfnt/resize"
 )
 
-var oldman image.Image = func() image.Image {
-	reader := base64.NewDecoder(base64.StdEncoding, bytes.NewReader(rawOldMan))
-	m, err := png.Decode(reader)
+//go:embed fig/old_man_yells_at.png
+var rawOldMan []byte
+
+var oldman = func() image.Image {
+	m, err := png.Decode(bytes.NewReader(rawOldMan))
 	if err != nil {
 		panic(err)
 	}

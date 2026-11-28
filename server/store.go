@@ -18,8 +18,6 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	_ "github.com/lib/pq"
-	_ "modernc.org/sqlite"
 )
 
 // Image is the server representation of an image.
